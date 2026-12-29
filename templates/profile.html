@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+{% block content %}
+<div class="card mx-auto p-4 narrow"><h1 class="h3">My profile</h1>
+<p class="text-muted">{{ current_user.email }} · member since {{ current_user.created_at[:10] }}</p>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label class="form-label" for="name">Name</label><input class="form-control mb-2" id="name" name="name" value="{{ current_user.name }}">
+  <label class="form-label" for="phone">Phone</label><input class="form-control mb-3" id="phone" name="phone" value="{{ current_user.phone }}">
+  <h2 class="h5">Change password (optional)</h2>
+  <label class="form-label" for="current_password">Current password</label><input type="password" class="form-control mb-2" id="current_password" name="current_password">
+  <label class="form-label" for="new_password">New password</label><input type="password" class="form-control" id="new_password" name="new_password">
+  <button class="btn btn-primary btn-lg w-100 mt-3">Save</button>
+</form></div>
+{% endblock %}

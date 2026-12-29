@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="banner p-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+  <div><h1 class="h2 mb-1">Hello, {{ current_user.name }}</h1><div id="todayDate" class="opacity-75"></div></div>
+  <a class="btn btn-light btn-lg" href="{{ url_for('main.verify') }}"><i class="bi bi-camera"></i> Scan a tablet</a>
+</div>
+<div class="row g-3 mb-4">
+  {% for key, label, icon, colour in [('medicines','Medicines','capsule',''),('pending','Waiting now','bell','amber'),('taken','Taken today','check-circle','teal'),('scans','Total scans','camera','violet')] %}
+  <div class="col-6 col-lg-3"><div class="card lift p-3 text-center align-items-center">
+    <span class="icon-bubble {{ colour }}"><i class="bi bi-{{ icon }}"></i></span><div class="display-6 fw-bold count">{{ stats[key] }}</div>{{ label }}
+  </div></div>
+  {% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-7"><div class="card p-3"><h2 class="h5">Today's schedule</h2>
+    <ul class="list-group list-group-flush">
+    {% for t in today %}<li class="list-group-item d-flex justify-content-between"><span>{{ t.name }} {{ t.strength }}</span><strong>{{ t.reminder_time }}</strong></li>
+    {% else %}<li class="list-group-item text-muted">Nothing scheduled today.</li>{% endfor %}
+    </ul></div></div>
+  <div class="col-lg-5 d-grid gap-2 align-content-start">
+    <a class="btn btn-primary btn-lg" href="{{ url_for('main.verify') }}"><i class="bi bi-camera"></i> Check a tablet</a>
+    <a class="btn btn-outline-primary btn-lg" href="{{ url_for('main.reminders') }}"><i class="bi bi-plus-circle"></i> Add a reminder</a>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+document.getElementById('todayDate').textContent = new Date().toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+</script>{% endblock %}

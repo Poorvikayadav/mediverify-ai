@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf" content="{{ csrf_token() }}">
+  <title>{% block title %}Home{% endblock %} | MediVerify AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-logged-in="{{ '1' if current_user.is_authenticated else '' }}">
+<nav class="navbar navbar-expand-lg navbar-dark app-nav">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="{{ url_for('main.home') }}"><span class="brand-icon me-2"><i class="bi bi-capsule-pill"></i></span>MediVerify AI</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-label="Menu">
+      <span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="menu">
+      <ul class="navbar-nav ms-auto">
+      {% if current_user.is_authenticated %}
+        {% for ep, icon, label in [('main.dashboard','speedometer2','Dashboard'),('main.verify','camera','Verify'),
+             ('main.reminders','alarm','Reminders'),('main.history','clock-history','History'),
+             ('main.pharmacy','shop','Pharmacy'),('auth.profile','person-circle','Profile')] %}
+        <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint==ep }}" href="{{ url_for(ep) }}"><i class="bi bi-{{ icon }}"></i> {{ label }}</a></li>
+        {% endfor %}
+        <li class="nav-item"><form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn btn-link nav-link">Log out</button></form></li>
+      {% else %}
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Log in</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.register') }}">Register</a></li>
+      {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container py-4">
+  {% if current_user.is_authenticated %}
+  <div class="d-flex flex-wrap gap-2 justify-content-end mb-3">
+    <button class="btn btn-outline-primary" id="enableAlerts"><i class="bi bi-bell"></i> Turn on alarm and voice</button>
+    <button class="btn btn-outline-primary" id="readHelp"><i class="bi bi-volume-up"></i> Read instructions</button>
+  </div>
+  {% endif %}
+  {% for category, msg in get_flashed_messages(with_categories=true) %}
+    <div class="alert alert-{{ category }}">{{ msg }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+
+<div class="modal fade" id="alarmModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-primary border-3">
+      <div class="modal-body text-center p-4">
+        <i class="bi bi-alarm display-3 text-primary ringing"></i>
+        <h2 class="mt-2">Time for your medicine</h2>
+        <p class="fs-3 fw-bold mb-1" id="alarmName"></p>
+        <p class="text-muted" id="alarmTime"></p>
+        <div class="d-grid gap-2">
+          <a class="btn btn-primary btn-lg" id="alarmScan"><i class="bi bi-camera"></i> Scan the tablet</a>
+          <button class="btn btn-outline-secondary" id="alarmSnooze">Remind me in 5 minutes</button>
+          <button class="btn btn-outline-danger" id="alarmSkip">Skip this dose</button>
+          <button class="btn btn-link" id="alarmListen"><i class="bi bi-mic"></i> Speak: say "repeat" or "snooze"</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

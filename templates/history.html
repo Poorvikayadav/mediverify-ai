@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1 class="h3">Scan history</h1>
+<div class="card p-2 mb-4 table-responsive"><table class="table align-middle mb-0">
+<thead><tr><th>Photo</th><th>When</th><th>Prescribed</th><th>AI guess</th><th>Result</th></tr></thead><tbody>
+{% for s in scans %}<tr>
+  <td><img src="{{ url_for('main.scan_image', scan_id=s.id) }}" class="thumb" alt="scan"></td>
+  <td>{{ s.scanned_at }}</td><td>{{ s.prescribed_name }}</td>
+  <td>{% if s.result=='unreliable' %}Not identified{% else %}{{ s.predicted_name }} ({{ '%.0f'|format(s.confidence*100) }}%){% endif %}</td>
+  <td><span class="badge text-bg-{{ {'match':'success','mismatch':'danger'}.get(s.result,'warning') }}">{{ s.result }}</span></td>
+</tr>{% else %}<tr><td colspan="5" class="text-muted">No scans yet.</td></tr>{% endfor %}
+</tbody></table></div>
+<h2 class="h4">Reminder history</h2>
+<div class="card p-2 table-responsive"><table class="table mb-0">
+<thead><tr><th>Medicine</th><th>Due</th><th>Status</th><th>Responded</th></tr></thead><tbody>
+{% for r in logs %}<tr><td>{{ r.medicine_name }}</td><td>{{ r.due_at }}</td><td>{{ r.status }}</td><td>{{ r.acknowledged_at or '-' }}</td></tr>
+{% else %}<tr><td colspan="4" class="text-muted">No reminders have fired yet.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

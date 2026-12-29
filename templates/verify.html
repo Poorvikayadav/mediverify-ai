@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Verify tablet{% endblock %}
+{% block content %}
+<h1 style="font-size:34px;font-weight:bold">Check your tablet</h1>
+<p style="font-size:20px">Put <strong>one tablet</strong> on a plain background in good light.</p>
+{% if not model_ready %}<div class="alert alert-warning" style="font-size:18px">The AI model is not trained yet. Run <code>python ml/train.py</code>.</div>{% endif %}
+<div class="row g-3">
+<div class="col-lg-6"><div class="card p-3">
+  <form id="verifyForm">
+    {% if reminder %}
+      <input type="hidden" name="reminder_id" value="{{ reminder.id }}">
+      <div class="alert alert-info" style="font-size:20px">Scanning for your reminder: <strong>{{ reminder.medicine_name }}</strong></div>
+    {% else %}
+      {% if medicines %}
+      <label class="form-label" for="saved" style="font-size:20px;font-weight:bold">1. Choose your medicine</label>
+      <select class="form-select mb-3" id="saved" style="font-size:20px;padding:14px"><option value="">Type it below</option>
+        {% for m in medicines %}<option data-name="{{ m.name }}" data-strength="{{ m.strength }}">{{ m.name }} {{ m.strength }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      <label class="form-label" for="prescribed_name" style="font-size:20px;font-weight:bold">Medicine name</label>
+      <input class="form-control mb-3" id="prescribed_name" name="prescribed_name" required style="font-size:22px;padding:14px" placeholder="Example: Paracetamol">
+      <label class="form-label" for="strength" style="font-size:20px;font-weight:bold">Strength (if you know)</label>
+      <input class="form-control mb-3" id="strength" name="strength" placeholder="for example 5 mg" style="font-size:22px;padding:14px">
+    {% endif %}
+
+    <p style="font-size:20px;font-weight:bold" class="mt-2">2. Take tablet photo</p>
+    <input class="d-none" type="file" id="image" accept="image/*" capture="environment">
+    <label for="image" class="btn btn-success w-100" style="font-size:26px;font-weight:bold;padding:20px;border-radius:16px">📷 Take Photo</label>
+    <label for="image" class="btn btn-outline-secondary w-100 mt-2" style="font-size:18px;padding:12px;border-radius:14px">Choose old photo from phone</label>
+
+<button type="button" class="btn btn-primary w-100 mt-2" id="openCamera" style="font-size:24px;font-weight:bold;padding:18px;border-radius:16px">📷 Open Laptop Camera</button>    <button type="button" class="btn btn-primary w-100 mt-2 d-none" id="capture" style="font-size:22px;padding:16px">Take photo</button>
+    <video id="video" class="w-100 rounded mt-2 d-none" autoplay playsinline muted></video>
+    <div class="photo-box mt-2 text-center" id="photoBox"><img id="preview" class="img-fluid rounded d-none" alt="Selected tablet"></div>
+
+    <p style="font-size:20px;font-weight:bold" class="mt-3">3. Press check</p>
+    <button class="btn btn-primary w-100" id="submitBtn" style="font-size:26px;font-weight:bold;padding:20px;border-radius:16px"><i class="bi bi-search"></i> Check Tablet</button>
+  </form>
+</div></div>
+<div class="col-lg-6"><div id="result" aria-live="polite">
+  <div class="card p-4 text-center align-items-center"><span class="icon-bubble violet"><i class="bi bi-cpu"></i></span>
+    <h2 class="mt-3" style="font-size:26px">Your result will appear here</h2><p class="text-muted mb-0" style="font-size:19px">Shape, colour and printed letters are checked.</p></div>
+</div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/verify.js') }}"></script>{% endblock %}

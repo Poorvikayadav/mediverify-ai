@@ -1,0 +1,11 @@
+flask>=3.0
+flask-login>=0.6.3
+werkzeug>=3.0
+tensorflow>=2.20
+opencv-python-headless>=4.10
+easyocr>=1.7
+numpy
+apscheduler>=3.10,<4
+plyer>=2.1
+playsound3>=3.0
+pyttsx3>=2.90

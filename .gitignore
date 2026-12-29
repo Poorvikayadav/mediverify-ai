@@ -1,0 +1,5 @@
+venv/
+instance/
+uploads/
+dataset/
+__pycache__/

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Pharmacy{% endblock %}
+{% block content %}
+<h1 class="h3">Pharmacy</h1>
+<div class="alert alert-info">MediVerify AI has no access to pharmacy stock. Check price and availability on the pharmacy's own website or app.</div>
+<div class="row g-3 mb-4">
+  {% for name, url in [('MedPlus','https://www.medplusmart.com/'),('Apollo Pharmacy','https://www.apollopharmacy.in/')] %}
+  <div class="col-md-6"><div class="card p-4 text-center"><i class="bi bi-shop display-5 text-primary"></i>
+    <h2 class="h4 mt-2">{{ name }}</h2>
+    <a class="btn btn-primary btn-lg" href="{{ url }}" target="_blank" rel="noopener">Visit {{ name }} <i class="bi bi-box-arrow-up-right"></i></a>
+  </div></div>
+  {% endfor %}
+</div>
+<div class="card p-3"><h2 class="h5">Copy a medicine name, then paste it into the pharmacy search</h2>
+  {% for m in medicines %}<div class="d-flex justify-content-between border-bottom py-2"><span>{{ m.name }} {{ m.strength }}</span>
+    <button class="btn btn-sm btn-outline-primary copy" data-text="{{ m.name }} {{ m.strength }}"><i class="bi bi-clipboard"></i> Copy</button></div>
+  {% else %}<p class="text-muted mb-0">Add a medicine first.</p>{% endfor %}
+</div>
+{% endblock %}
