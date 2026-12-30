@@ -6,12 +6,11 @@ const captureBtn = document.getElementById('capture');
 const resultBox = document.getElementById('result');
 let photo = null, stream = null;
 
-// Result words in selected language
 const RESULT_WORDS = {
   'en-IN': { match:['✅ Correct Tablet','You can take this tablet'], mismatch:['❌ Wrong Tablet','DO NOT TAKE this tablet'], unreliable:['⚠️ Cannot Identify','Take photo again in good light'], predicted:'Predicted tablet', confidence:'Model confidence', letters:'Letters read' },
   'hi-IN': { match:['✅ सही टैबलेट','आप यह टैबलेट ले सकते हैं'], mismatch:['❌ गलत टैबलेट','यह टैबलेट मत लीजिए'], unreliable:['⚠️ पहचान नहीं हुई','अच्छी रोशनी में फिर से फोटो लें'], predicted:'पहचानी गई टैबलेट', confidence:'विश्वास', letters:'पढ़े गए अक्षर' },
   'kn-IN': { match:['✅ ಸರಿಯಾದ ಟ್ಯಾಬ್ಲೆಟ್','ನೀವು ಈ ಟ್ಯಾಬ್ಲೆಟ್ ತೆಗೆದುಕೊಳ್ಳಬಹುದು'], mismatch:['❌ ತಪ್ಪು ಟ್ಯಾಬ್ಲೆಟ್','ಈ ಟ್ಯಾಬ್ಲೆಟ್ ತೆಗೆದುಕೊಳ್ಳಬೇಡಿ'], unreliable:['⚠️ ಗುರುತಿಸಲು ಆಗಲಿಲ್ಲ','ಉತ್ತಮ ಬೆಳಕಿನಲ್ಲಿ ಮತ್ತೆ ಫೋಟೋ ತೆಗೆಯಿರಿ'], predicted:'ಗುರುತಿಸಿದ ಟ್ಯಾಬ್ಲೆಟ್', confidence:'ವಿಶ್ವಾಸ', letters:'ಓದಿದ ಅಕ್ಷರಗಳು' },
-  'te-IN': { match:['✅ సరైన టాబ్లెట్','మీరు ఈ టాబ్లెట్ తీసుకోవచ్చు'], mismatch:['❌ తప్పు టాబ్లెట్','ఈ టాబ్లెట్ తీసుకోకండి'], unreliable:['⚠️ గుర్తించలేకపోయాము','మంచి వెలుగులో మళ్లీ ఫోటో తీయండి'], predicted:'గుర్తించిన టాబ్లెట్', confidence:'నమ్మకం', letters:'చదివిన అక్షరాలు' },
+  'te-IN': { match:['✅ సరైన టాబ్లెట్','మీరు ఈ టాబ్లెట్ తీసుకోవచ్చు'], mismatch:['❌ తప్పు టాబ్లెట్','ఈ టాబ్లెట్ తీసుకోకండి'], unreliable:['⚠️ గుర్తించలేకపోయాము','మంచి వెలుగులో మళ్లీ ఫోటో తీయండి'], predicted:'గుర్తించిన టాబ్లెಟ್', confidence:'నమ్మకం', letters:'చదివిన అక్షరాలు' },
   'ta-IN': { match:['✅ சரியான மாத்திரை','நீங்கள் இந்த மாத்திரையை எடுக்கலாம்'], mismatch:['❌ தவறான மாத்திரை','இந்த மாத்திரையை எடுக்காதீர்கள்'], unreliable:['⚠️ அடையாளம் காண முடியவில்லை','நல்ல வெளிச்சத்தில் மீண்டும் புகைப்படம் எடுக்கவும்'], predicted:'அடையாளம் கண்ட மாத்திரை', confidence:'நம்பிக்கை', letters:'படித்த எழுத்துகள்' },
   'ml-IN': { match:['✅ ശരിയായ ടാബ്‌ലെറ്റ്','നിങ്ങൾക്ക് ഈ ടാബ്‌ലെറ്റ് കഴിക്കാം'], mismatch:['❌ തെറ്റായ ടാബ്‌ലെറ്റ്','ഈ ടാബ്‌ലെറ്റ് കഴിക്കരുത്'], unreliable:['⚠️ തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല','നല്ല വെളിച്ചത്തിൽ വീണ്ടും ഫോട്ടോ എടുക്കുക'], predicted:'തിരിച്ചറിഞ്ഞ ടാബ്‌ലെറ്റ്', confidence:'വിശ്വാസം', letters:'വായിച്ച അക്ഷരങ്ങൾ' },
   'mr-IN': { match:['✅ बरोबर गोळी','तुम्ही ही गोळी घेऊ शकता'], mismatch:['❌ चुकीची गोळी','ही गोळी घेऊ नका'], unreliable:['⚠️ ओळखता आले नाही','चांगल्या प्रकाशात पुन्हा फोटो घ्या'], predicted:'ओळखलेली गोळी', confidence:'विश्वास', letters:'वाचलेली अक्षरे' }
@@ -105,7 +104,16 @@ function show(data) {
     bar.append(fill);
     card.append(bar);
   }
+  if (data.message) card.append(el('p', 'mb-1', data.message));
   if (data.imprint) card.append(el('p', 'mb-1', `${words.letters}: ${data.imprint}`));
+  if (data.google_url) {
+    const a = el('a', 'btn btn-outline-primary btn-lg mt-2', '🔍 Check on Google');
+    a.href = data.google_url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.style.fontSize = '22px'; a.style.padding = '14px';
+    card.append(a);
+  }
 
   const reminderId = form.elements.reminder_id?.value;
   if (reminderId) {
@@ -120,7 +128,6 @@ function show(data) {
     card.append(btn);
   }
   resultBox.replaceChildren(card);
-  // Plain English sentence only, app.js will translate and speak in selected language
   speak(VOICE_WORDS[data.result]);
 }
 

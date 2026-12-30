@@ -1,6 +1,7 @@
 """Load the trained model and decide whether a prediction can be trusted."""
 import json
 import os
+import re
 import threading
 
 import cv2
@@ -12,10 +13,8 @@ from ai.preprocess import crop_tablet, prepare, quality_problem
 _cache = {}
 _lock = threading.Lock()
 
-
 def model_ready(config):
     return os.path.exists(config["MODEL_PATH"]) and os.path.exists(config["META_PATH"])
-
 
 def decode_image(data):
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
@@ -26,10 +25,8 @@ def decode_image(data):
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return image
 
-
 def save_image(image, path):
     cv2.imwrite(path, image)
-
 
 def _load(config):
     if not model_ready(config):
@@ -46,6 +43,27 @@ def _load(config):
             _cache.update(stamp=stamp, model=both, meta=meta)
     return _cache["model"], _cache["meta"]
 
+def _wrapper_match(text, meta):
+    """If wrapper text contains a known medicine name, return that class name."""
+    if not text:
+        return ""
+    # OCR mixups: 0 looks like O, 1 looks like I
+    clean = re.sub(r"[^A-Z0-9]", "", text.upper().replace("0", "O").replace("1", "I"))
+    numbers = re.findall(r"\d+(?:\.\d+)?", text)
+    matches = []
+    for name in meta["classes"]:
+        base = re.sub(r"[^A-Z]", "", name.upper())
+        strength = re.search(r"\d+(?:\.\d+)?", name)
+        strength = strength.group(0) if strength else ""
+        if base and base in clean:
+            matches.append((name, strength))
+    if not matches:
+        return ""
+    # If same medicine has many strengths, pick the strength printed on wrapper
+    for name, strength in matches:
+        if strength and strength in numbers:
+            return name
+    return matches[0][0] if len(matches) == 1 else ""
 
 def predict(image, config):
     model, meta = _load(config)
@@ -56,8 +74,6 @@ def predict(image, config):
     name = meta["classes"][best]
     confidence = float(probs[best])
 
-    # A classifier must always pick a class, even for a photo of a shoe.
-    # So also check that the features look like the training photos of that class.
     features = features / (np.linalg.norm(features) + 1e-8)
     similarity = float(features @ np.array(meta["centroids"][best]))
 
@@ -78,6 +94,15 @@ def predict(image, config):
         reason = f"The printed letters suggest {other[0]}, which disagrees with the shape and colour."
     if not reason and config["REQUIRE_IMPRINT"] and expected and not ocr.contains(imprint, expected):
         reason = "I could not read the expected letters on the tablet. Turn the printed side up."
+
+    # Wrapper fallback: tablet not recognised, so read the name printed on the strip
+    if reason and config["ENABLE_OCR"]:
+        wrapper_text = ocr.read_wrapper(image)
+        wrapper_name = _wrapper_match(wrapper_text, meta)
+        if wrapper_name:
+            return {"name": wrapper_name, "confidence": 0.99, "imprint": wrapper_text,
+                    "reliable": True, "reason": ""}
+
     if reason:
         reason += " Retake it in good light on a plain background."
 

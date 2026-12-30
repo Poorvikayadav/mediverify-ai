@@ -8,22 +8,20 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
 from flask_login import current_user, login_required
 
 import verification
-from ai import predictor
+from ai import google_check, ocr, predictor
 from database import get_db
 from scheduler import FMT, create_due_reminders
 
 bp = Blueprint("main", __name__)
 
-
 @bp.route("/")
 def home():
     return render_template("home.html")
 
-
 @bp.route("/dashboard")
 @login_required
 def dashboard():
-    db, uid = get_db(), current_user.id
+    db, uid = get_db(), current_user.patient_user_id
 
     def count(sql, *args):
         return db.execute(sql, (uid, *args)).fetchone()[0]
@@ -41,20 +39,19 @@ def dashboard():
         ORDER BY s.reminder_time""", (uid, date.today().isoformat())).fetchall()
     return render_template("dashboard.html", stats=stats, today=today)
 
-
 # ---------- Verification ----------
 @bp.route("/verify")
 @login_required
 def verify():
     db = get_db()
-    meds = db.execute("SELECT * FROM medicines WHERE user_id=? ORDER BY name", (current_user.id,)).fetchall()
+    meds = db.execute("SELECT * FROM medicines WHERE user_id=? ORDER BY name",
+                      (current_user.patient_user_id,)).fetchall()
     reminder = None
     if request.args.get("reminder"):
         reminder = db.execute("SELECT * FROM reminder_history WHERE id=? AND user_id=? AND status='pending'",
-                              (request.args["reminder"], current_user.id)).fetchone()
+                              (request.args["reminder"], current_user.patient_user_id)).fetchone()
     return render_template("verify.html", medicines=meds, reminder=reminder,
                            model_ready=predictor.model_ready(current_app.config))
-
 
 @bp.route("/api/verify", methods=["POST"])
 @login_required
@@ -67,15 +64,18 @@ def api_verify():
     if reminder_id:
         row = db.execute("""SELECT r.id, m.name, m.strength FROM reminder_history r
             JOIN medicine_schedules s ON s.id=r.schedule_id JOIN medicines m ON m.id=s.medicine_id
-            WHERE r.id=? AND r.user_id=?""", (reminder_id, current_user.id)).fetchone()
+            WHERE r.id=? AND r.user_id=?""", (reminder_id, current_user.patient_user_id)).fetchone()
         if not row:
             return jsonify(error="Reminder not found."), 404
-        name, strength = row["name"], row["strength"]   # never trust the browser here
+        name, strength = row["name"], row["strength"]
     if not file or not name:
         return jsonify(error="Choose a photo and enter the prescribed medicine."), 400
     try:
         image = predictor.decode_image(file.read())
-        prediction = predictor.predict(image, current_app.config)
+        if request.form.get("mode") == "wrapper":
+            prediction = google_check.identify(ocr.read_wrapper(image), name)
+        else:
+            prediction = predictor.predict(image, current_app.config)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     except FileNotFoundError:
@@ -86,24 +86,23 @@ def api_verify():
     predictor.save_image(image, os.path.join(current_app.config["UPLOAD_FOLDER"], filename))
     cur = db.execute("""INSERT INTO scan_history (user_id,reminder_id,image_file,predicted_name,
         confidence,imprint_text,prescribed_name,result,message) VALUES (?,?,?,?,?,?,?,?,?)""",
-        (current_user.id, reminder_id, filename, prediction["name"], prediction["confidence"],
+        (current_user.patient_user_id, reminder_id, filename, prediction["name"], prediction["confidence"],
          prediction["imprint"], f"{name} {strength}".strip(), result, message))
     db.commit()
     return jsonify(scan_id=cur.lastrowid, result=result, message=message,
                    predicted=prediction["name"] if prediction["reliable"] else None,
                    confidence=prediction["confidence"], imprint=prediction["imprint"],
+                   google_url=prediction.get("google_url", ""),
                    disclaimer=verification.DISCLAIMER)
-
 
 @bp.route("/uploads/<int:scan_id>")
 @login_required
 def scan_image(scan_id):
     row = get_db().execute("SELECT image_file FROM scan_history WHERE id=? AND user_id=?",
-                           (scan_id, current_user.id)).fetchone()
+                           (scan_id, current_user.patient_user_id)).fetchone()
     if not row:
         abort(404)
     return send_from_directory(current_app.config["UPLOAD_FOLDER"], row["image_file"])
-
 
 # ---------- Reminders ----------
 @bp.route("/reminders", methods=["GET", "POST"])
@@ -111,6 +110,9 @@ def scan_image(scan_id):
 def reminders():
     db = get_db()
     if request.method == "POST":
+        if current_user.role == "family":
+            flash("Family members can view medicines. Only the patient can add medicines.", "warning")
+            return redirect(url_for("main.reminders"))
         f = request.form
         name, start, end = f.get("name", "").strip(), f.get("start_date", ""), f.get("end_date", "")
         times = sorted({t for t in f.getlist("times") if t})
@@ -136,13 +138,15 @@ def reminders():
     rows = db.execute("""SELECT m.id, m.name, m.strength, m.notes, s.start_date, s.end_date,
         group_concat(s.reminder_time, ', ') AS times FROM medicines m
         JOIN medicine_schedules s ON s.medicine_id=m.id WHERE m.user_id=? AND s.active=1
-        GROUP BY m.id ORDER BY m.name""", (current_user.id,)).fetchall()
+        GROUP BY m.id ORDER BY m.name""", (current_user.patient_user_id,)).fetchall()
     return render_template("reminders.html", medicines=rows, today=date.today().isoformat())
-
 
 @bp.route("/medicines/<int:med_id>/delete", methods=["POST"])
 @login_required
 def delete_medicine(med_id):
+    if current_user.role == "family":
+        flash("Family members cannot delete medicines.", "warning")
+        return redirect(url_for("main.reminders"))
     db = get_db()
     if db.execute("SELECT 1 FROM medicines WHERE id=? AND user_id=?", (med_id, current_user.id)).fetchone():
         db.execute("""UPDATE reminder_history SET status='cancelled' WHERE status='pending' AND schedule_id IN
@@ -152,27 +156,23 @@ def delete_medicine(med_id):
         flash("Medicine removed.", "info")
     return redirect(url_for("main.reminders"))
 
-
 @bp.route("/api/due")
 @login_required
 def api_due():
-    """The browser asks this every few seconds."""
     create_due_reminders(current_app.config["DATABASE"])
     rows = get_db().execute("""SELECT r.id, r.medicine_name, r.due_at,
         (SELECT result FROM scan_history WHERE reminder_id=r.id ORDER BY id DESC LIMIT 1) AS scan
         FROM reminder_history r WHERE r.user_id=? AND r.status='pending' ORDER BY r.due_at""",
-        (current_user.id,)).fetchall()
+        (current_user.patient_user_id,)).fetchall()
     return jsonify([dict(r) for r in rows])
-
 
 @bp.route("/api/reminders/<int:rid>/ack", methods=["POST"])
 @login_required
 def api_ack(rid):
-    """Close a reminder. 'taken' needs a recorded scan; 'skipped' is always allowed."""
     db = get_db()
     data = request.get_json(silent=True) or {}
     if not db.execute("SELECT 1 FROM reminder_history WHERE id=? AND user_id=? AND status='pending'",
-                      (rid, current_user.id)).fetchone():
+                      (rid, current_user.patient_user_id)).fetchone():
         return jsonify(error="Reminder not found."), 404
     if data.get("action") == "skipped":
         status = "skipped"
@@ -192,22 +192,20 @@ def api_ack(rid):
     db.commit()
     return jsonify(ok=True, status=status)
 
-
 # ---------- History and pharmacy ----------
 @bp.route("/history")
 @login_required
 def history():
     db = get_db()
     scans = db.execute("SELECT * FROM scan_history WHERE user_id=? ORDER BY id DESC LIMIT 100",
-                       (current_user.id,)).fetchall()
+                       (current_user.patient_user_id,)).fetchall()
     logs = db.execute("SELECT * FROM reminder_history WHERE user_id=? ORDER BY due_at DESC LIMIT 100",
-                      (current_user.id,)).fetchall()
+                      (current_user.patient_user_id,)).fetchall()
     return render_template("history.html", scans=scans, logs=logs)
-
 
 @bp.route("/pharmacy")
 @login_required
 def pharmacy():
     meds = get_db().execute("SELECT name, strength FROM medicines WHERE user_id=?",
-                            (current_user.id,)).fetchall()
+                            (current_user.patient_user_id,)).fetchall()
     return render_template("pharmacy.html", medicines=meds)

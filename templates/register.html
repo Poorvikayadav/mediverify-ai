@@ -1,14 +1,51 @@
 {% extends "base.html" %}
 {% block title %}Register{% endblock %}
 {% block content %}
-<div class="card mx-auto p-4 p-md-5 narrow"><div class="text-center mb-3"><span class="icon-bubble"><i class="bi bi-person-plus"></i></span><div class="text-muted mt-2">Join MediVerify AI</div></div><h1 class="h3">Create your account</h1>
-<form method="post">
-  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  {% for name, label, type in [('name','Full name','text'),('email','Email','email'),('password','Password (8+ characters)','password'),('confirm','Repeat password','password')] %}
-  <label class="form-label mt-3" for="{{ name }}">{{ label }}</label>
-  <input class="form-control form-control-lg" id="{{ name }}" name="{{ name }}" type="{{ type }}" required
-         value="{{ request.form.get(name,'') if type!='password' }}">
-  {% endfor %}
-  <button class="btn btn-primary btn-lg w-100 mt-4">Register</button>
-</form></div>
+<div class="card mx-auto p-4 p-md-5 narrow">
+  <div class="text-center mb-3">
+    <span class="icon-bubble"><i class="bi bi-person-plus"></i></span>
+    <div class="text-muted mt-2">Join MediVerify AI</div>
+  </div>
+  <h1 class="h3">Create your account</h1>
+
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+
+    <label class="form-label mt-3">I am a</label>
+    <div class="d-flex gap-2">
+      <input type="radio" class="btn-check" name="role" id="role-patient" value="patient" checked>
+      <label class="btn btn-outline-primary flex-fill" for="role-patient">Patient</label>
+
+      <input type="radio" class="btn-check" name="role" id="role-family" value="family">
+      <label class="btn btn-outline-primary flex-fill" for="role-family">Family Member</label>
+    </div>
+
+    <div id="family-code-box" class="d-none">
+      <label class="form-label mt-3" for="family_code">Patient Family Code</label>
+      <input class="form-control form-control-lg text-uppercase" id="family_code" name="family_code"
+             placeholder="Example: MV-AB12CD" value="{{ request.form.get('family_code','') }}">
+      <div class="form-text">Ask the patient for this code from their Profile page.</div>
+    </div>
+
+    {% for name, label, type in [('name','Full name','text'),('email','Email','email'),('password','Password (8+ characters)','password'),('confirm','Repeat password','password')] %}
+    <label class="form-label mt-3" for="{{ name }}">{{ label }}</label>
+    <input class="form-control form-control-lg" id="{{ name }}" name="{{ name }}" type="{{ type }}" required
+           value="{{ request.form.get(name,'') if type!='password' }}">
+    {% endfor %}
+
+    <button class="btn btn-primary btn-lg w-100 mt-4">Register</button>
+  </form>
+</div>
+
+<script>
+const box = document.getElementById('family-code-box');
+const codeInput = document.getElementById('family_code');
+document.querySelectorAll('input[name="role"]').forEach(radio => {
+  radio.addEventListener('change', () => {
+    const isFamily = document.getElementById('role-family').checked;
+    box.classList.toggle('d-none', !isFamily);
+    codeInput.required = isFamily;
+  });
+});
+</script>
 {% endblock %}
