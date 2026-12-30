@@ -34,20 +34,37 @@ def _load(config):
     stamp = os.path.getmtime(config["MODEL_PATH"])
     with _lock:
         if _cache.get("stamp") != stamp:
-            import tensorflow as tf
-            model = tf.keras.models.load_model(config["MODEL_PATH"])
             with open(config["META_PATH"]) as f:
                 meta = json.load(f)
-            both = tf.keras.Model(model.input,
-                                  [model.output, model.get_layer("features").output])
-            _cache.update(stamp=stamp, model=both, meta=meta)
+            tflite_path = config["MODEL_PATH"].replace(".keras", ".tflite")
+            if os.environ.get("USE_TFLITE") == "1" and os.path.exists(tflite_path):
+                from ai_edge_litert.interpreter import Interpreter
+                interp = Interpreter(model_path=tflite_path)
+                interp.allocate_tensors()
+                inp = interp.get_input_details()[0]
+                outs = interp.get_output_details()
+                def run(x):
+                    interp.set_tensor(inp["index"], x.astype(np.float32))
+                    interp.invoke()
+                    got = [interp.get_tensor(o["index"])[0] for o in outs]
+                    probs = next(g for g in got if len(g) == len(meta["classes"]))
+                    features = next(g for g in got if g is not probs)
+                    return probs, features
+            else:
+                import tensorflow as tf
+                model = tf.keras.models.load_model(config["MODEL_PATH"])
+                both = tf.keras.Model(model.input,
+                                      [model.output, model.get_layer("features").output])
+                def run(x):
+                    p, f = both(x, training=False)
+                    return p.numpy()[0], f.numpy()[0]
+            _cache.update(stamp=stamp, model=run, meta=meta)
     return _cache["model"], _cache["meta"]
 
 def _wrapper_match(text, meta):
     """If wrapper text contains a known medicine name, return that class name."""
     if not text:
         return ""
-    # OCR mixups: 0 looks like O, 1 looks like I
     clean = re.sub(r"[^A-Z0-9]", "", text.upper().replace("0", "O").replace("1", "I"))
     numbers = re.findall(r"\d+(?:\.\d+)?", text)
     matches = []
@@ -59,7 +76,6 @@ def _wrapper_match(text, meta):
             matches.append((name, strength))
     if not matches:
         return ""
-    # If same medicine has many strengths, pick the strength printed on wrapper
     for name, strength in matches:
         if strength and strength in numbers:
             return name
@@ -67,8 +83,7 @@ def _wrapper_match(text, meta):
 
 def predict(image, config):
     model, meta = _load(config)
-    probs, features = model(prepare(image)[None], training=False)
-    probs, features = probs.numpy()[0], features.numpy()[0]
+    probs, features = model(prepare(image)[None])
     order = probs.argsort()[::-1]
     best, second = order[0], order[1]
     name = meta["classes"][best]
@@ -95,7 +110,6 @@ def predict(image, config):
     if not reason and config["REQUIRE_IMPRINT"] and expected and not ocr.contains(imprint, expected):
         reason = "I could not read the expected letters on the tablet. Turn the printed side up."
 
-    # Wrapper fallback: tablet not recognised, so read the name printed on the strip
     if reason and config["ENABLE_OCR"]:
         wrapper_text = ocr.read_wrapper(image)
         wrapper_name = _wrapper_match(wrapper_text, meta)

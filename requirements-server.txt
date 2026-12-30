@@ -1,0 +1,9 @@
+flask>=3.0
+flask-login>=0.6.3
+werkzeug>=3.0
+opencv-python-headless>=4.10
+numpy
+apscheduler>=3.10,<4
+ai-edge-litert
+gTTS
+gunicorn

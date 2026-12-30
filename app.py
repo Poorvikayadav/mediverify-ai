@@ -49,9 +49,16 @@ def create_app(overrides=None):
 
     return app
 
+app = create_app()
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    application = create_app()
-    scheduler.start(application)
+    if app.config["DESKTOP_ALERTS"]:
+        scheduler.start(app)
     # use_reloader=False prevents the scheduler from starting twice.
-    application.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "5000")),
+        debug=False,
+        use_reloader=False,
+    )

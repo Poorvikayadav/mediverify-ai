@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: mediverify-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-server.txt
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT
+    envVars:
+      - key: USE_TFLITE
+        value: "1"
+      - key: ENABLE_OCR
+        value: "0"
+      - key: REQUIRE_IMPRINT
+        value: "0"
+      - key: DESKTOP_ALERTS
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
