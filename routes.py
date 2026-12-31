@@ -1,3 +1,4 @@
+Replace your full `routes.py` with this:
 """All pages and JSON APIs for logged-in users."""
 import os
 import uuid
@@ -110,9 +111,6 @@ def scan_image(scan_id):
 def reminders():
     db = get_db()
     if request.method == "POST":
-        if current_user.role == "family":
-            flash("Family members can view medicines. Only the patient can add medicines.", "warning")
-            return redirect(url_for("main.reminders"))
         f = request.form
         name, start, end = f.get("name", "").strip(), f.get("start_date", ""), f.get("end_date", "")
         times = sorted({t for t in f.getlist("times") if t})
@@ -127,7 +125,7 @@ def reminders():
             flash("Enter a name, valid dates (end not before start) and at least one time.", "danger")
         else:
             med = db.execute("INSERT INTO medicines (user_id,name,strength,notes) VALUES (?,?,?,?)",
-                (current_user.id, name, f.get("strength", "").strip(), f.get("notes", "").strip())).lastrowid
+                (current_user.patient_user_id, name, f.get("strength", "").strip(), f.get("notes", "").strip())).lastrowid
             now = datetime.now().strftime(FMT)
             for t in times:
                 db.execute("""INSERT INTO medicine_schedules (medicine_id,start_date,end_date,
@@ -144,11 +142,8 @@ def reminders():
 @bp.route("/medicines/<int:med_id>/delete", methods=["POST"])
 @login_required
 def delete_medicine(med_id):
-    if current_user.role == "family":
-        flash("Family members cannot delete medicines.", "warning")
-        return redirect(url_for("main.reminders"))
     db = get_db()
-    if db.execute("SELECT 1 FROM medicines WHERE id=? AND user_id=?", (med_id, current_user.id)).fetchone():
+    if db.execute("SELECT 1 FROM medicines WHERE id=? AND user_id=?", (med_id, current_user.patient_user_id)).fetchone():
         db.execute("""UPDATE reminder_history SET status='cancelled' WHERE status='pending' AND schedule_id IN
             (SELECT id FROM medicine_schedules WHERE medicine_id=?)""", (med_id,))
         db.execute("DELETE FROM medicines WHERE id=?", (med_id,))
